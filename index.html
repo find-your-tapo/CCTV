@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tapo Camera Finder — หากล้องที่ใช่สำหรับคุณ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #0A0F14;
+    --panel: #10171F;
+    --panel-2: #151E27;
+    --line: #223038;
+    --text: #E7EEF2;
+    --muted: #7F8F98;
+    --signal: #21E6A1;
+    --signal-dim: #0F5943;
+    --amber: #FFB238;
+    --danger: #FF6B5E;
+    --radius: 14px;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{
+    background:
+      radial-gradient(1200px 600px at 15% -10%, rgba(33,230,161,0.07), transparent 60%),
+      radial-gradient(900px 500px at 100% 0%, rgba(33,230,161,0.05), transparent 55%),
+      var(--bg);
+    color: var(--text);
+    font-family: 'Sarabun', sans-serif;
+    line-height:1.5;
+    min-height:100vh;
+    padding: 32px 16px 80px;
+  }
+  .wrap{max-width: 880px; margin: 0 auto;}
+
+  /* ---------- Header ---------- */
+  header{ text-align:center; margin-bottom: 28px; }
+  .eyebrow{
+    display:inline-flex; align-items:center; gap:8px;
+    font-family:'JetBrains Mono', monospace;
+    font-size: 11px; letter-spacing: 0.14em;
+    color: var(--signal);
+    background: rgba(33,230,161,0.08);
+    border: 1px solid var(--signal-dim);
+    padding: 5px 12px;
+    border-radius: 100px;
+    margin-bottom: 16px;
+  }
+  .eyebrow .dot{width:6px; height:6px; border-radius:50%; background:var(--signal); box-shadow:0 0 8px var(--signal); animation: pulse 1.8s infinite;}
+  @keyframes pulse{0%,100%{opacity:1} 50%{opacity:.35}}
+  h1{
+    font-family:'Space Grotesk', sans-serif;
+    font-weight:700;
+    font-size: clamp(26px, 4.5vw, 38px);
+    letter-spacing: -0.01em;
+    margin-bottom: 10px;
+  }
+  header p{ color: var(--muted); font-size:15px; max-width:520px; margin:0 auto;}
+
+  /* ---------- Scan progress ---------- */
+  .scanline{
+    position:relative;
+    display:flex; justify-content:space-between; align-items:center;
+    max-width: 480px; margin: 28px auto 0;
+    padding: 0 4px;
+  }
+  .scanline::before{
+    content:''; position:absolute; left:14px; right:14px; top:50%;
+    height:1px; background: var(--line); transform: translateY(-50%); z-index:0;
+  }
+  .scan-node{
+    position:relative; z-index:1;
+    width:26px; height:26px; border-radius:50%;
+    background: var(--panel); border:1px solid var(--line);
+    display:flex; align-items:center; justify-content:center;
+    font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--muted);
+    transition: all .35s ease;
+  }
+  .scan-node.active{ border-color: var(--signal); color: var(--signal); box-shadow: 0 0 0 4px rgba(33,230,161,0.12); }
+  .scan-node.done{ background: var(--signal); border-color: var(--signal); color:#04140F; }
+
+  /* ---------- Card ---------- */
+  .card{
+    background: linear-gradient(180deg, var(--panel), var(--panel-2));
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 34px 30px;
+    margin-top: 26px;
+    position:relative;
+    overflow:hidden;
+  }
+  .card::before{
+    content:''; position:absolute; top:0; left:0; right:0; height:2px;
+    background: linear-gradient(90deg, transparent, var(--signal), transparent);
+    opacity:.6;
+  }
+  .qtag{
+    font-family:'JetBrains Mono', monospace; font-size:11.5px; color: var(--signal);
+    letter-spacing:.1em; margin-bottom: 10px; display:block;
+  }
+  .qtitle{ font-family:'Space Grotesk', sans-serif; font-size: clamp(19px,3vw,23px); font-weight:600; margin-bottom: 22px; }
+
+  .options{ display:grid; gap:10px; }
+  .opt{
+    display:flex; align-items:flex-start; gap:12px;
+    background: rgba(255,255,255,0.02);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 14px 16px;
+    cursor:pointer;
+    transition: border-color .2s, background .2s;
+    font-size: 15px;
+  }
+  .opt:hover{ border-color:#2c4048; background: rgba(33,230,161,0.03); }
+  .opt.sel{ border-color: var(--signal); background: rgba(33,230,161,0.07); }
+  .opt .mark{
+    flex:none; width:18px; height:18px; margin-top:2px;
+    border-radius:5px; border:1.5px solid var(--muted);
+    display:flex; align-items:center; justify-content:center;
+    transition: all .15s;
+  }
+  .opt.sel .mark{ background: var(--signal); border-color: var(--signal); }
+  .opt.sel .mark::after{ content:'✓'; color:#04140F; font-size:12px; font-weight:700; }
+  .opt .txt b{ display:block; font-weight:600; }
+  .opt .txt span{ color: var(--muted); font-size: 13px; }
+
+  .actions{ display:flex; justify-content:space-between; align-items:center; margin-top: 28px; gap:12px; }
+  button.nav{
+    font-family:'Sarabun',sans-serif; font-weight:600; font-size:14.5px;
+    padding: 12px 22px; border-radius: 10px; border:1px solid var(--line);
+    background: transparent; color: var(--muted); cursor:pointer;
+    transition: all .2s;
+  }
+  button.nav:hover{ color:var(--text); border-color:#334; }
+  button.primary{
+    background: var(--signal); color:#04140F; border:none;
+    box-shadow: 0 0 0 rgba(33,230,161,0.4);
+  }
+  button.primary:hover{ box-shadow: 0 4px 22px rgba(33,230,161,0.35); transform: translateY(-1px); }
+  button.primary:disabled{ background:#2a3a38; color:#5c6b68; cursor:not-allowed; box-shadow:none; transform:none; }
+
+  /* ---------- Results ---------- */
+  #results{ display:none; }
+  .res-head{ text-align:center; margin-bottom: 22px; }
+  .res-head h2{ font-family:'Space Grotesk',sans-serif; font-size: clamp(22px,4vw,28px); margin-bottom:8px; }
+  .res-head p{ color:var(--muted); font-size:14px; }
+
+  .result-card{
+    background: linear-gradient(180deg, var(--panel), var(--panel-2));
+    border:1px solid var(--line); border-radius: var(--radius);
+    padding: 24px; margin-bottom:16px; position:relative;
+  }
+  .result-card.top{ border-color: var(--signal); box-shadow: 0 0 0 1px rgba(33,230,161,0.15), 0 12px 30px rgba(33,230,161,0.06); }
+  .rank-badge{
+    position:absolute; top:-11px; left:22px;
+    font-family:'JetBrains Mono',monospace; font-size:11px; letter-spacing:.08em;
+    background: var(--signal); color:#04140F; padding:4px 10px; border-radius:100px; font-weight:600;
+  }
+  .rank-badge.alt{ background: var(--panel-2); color: var(--muted); border:1px solid var(--line); }
+  .res-top{ display:flex; justify-content:space-between; align-items:flex-start; gap:16px; margin-bottom:14px; flex-wrap:wrap;}
+  .res-name{ font-family:'Space Grotesk',sans-serif; font-size:20px; font-weight:700; }
+  .res-tagline{ color:var(--muted); font-size:13.5px; margin-top:3px; }
+  .match-score{ text-align:right; flex:none; }
+  .match-score .num{ font-family:'JetBrains Mono',monospace; font-size:22px; color:var(--signal); font-weight:600; }
+  .match-score .lbl{ font-size:11px; color:var(--muted); letter-spacing:.06em; }
+
+  .spec-grid{ display:flex; flex-wrap:wrap; gap:8px; margin: 14px 0; }
+  .spec-chip{
+    font-family:'JetBrains Mono', monospace; font-size:11.5px;
+    background: rgba(255,255,255,0.03); border:1px solid var(--line);
+    padding:6px 10px; border-radius:7px; color:var(--text);
+  }
+  .why{ margin-top: 14px; padding-top:14px; border-top:1px dashed var(--line); }
+  .why ul{ list-style:none; display:grid; gap:6px; }
+  .why li{ font-size:13.5px; color:#C7D2D6; display:flex; gap:8px; }
+  .why li::before{ content:'▸'; color: var(--signal); flex:none; }
+
+  .en-tag{
+    margin-top:14px; padding: 10px 12px; background: rgba(255,255,255,0.02);
+    border-radius:8px; font-family:'JetBrains Mono',monospace; font-size:11.5px;
+    color: var(--muted); border:1px solid var(--line);
+  }
+  .en-tag b{ color:#9fb0b6; }
+
+  .no-match{ text-align:center; padding: 30px 10px; color: var(--muted); }
+  .restart{ display:block; margin: 26px auto 0; }
+
+  .disclaimer{
+    display:flex; gap:12px; align-items:flex-start;
+    background: rgba(255,178,56,0.08);
+    border: 1px solid rgba(255,178,56,0.35);
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-bottom: 22px;
+  }
+  .disclaimer .ic{
+    flex:none; width:20px; height:20px; margin-top:1px;
+    color: var(--amber); font-family:'JetBrains Mono',monospace; font-size:13px; font-weight:700;
+    display:flex; align-items:center; justify-content:center;
+    border:1.5px solid var(--amber); border-radius:50%;
+  }
+  .disclaimer p{ font-size:13px; color:#D9C79A; line-height:1.6; }
+  .disclaimer b{ color: var(--amber); }
+  .disclaimer a{ color: var(--amber); font-weight:600; text-decoration: underline; text-underline-offset:2px; }
+  .disclaimer a:hover{ color:#FFC968; }
+
+  footer{ text-align:center; margin-top:40px; color:#556168; font-size:12px; }
+
+  @media (max-width:560px){
+    .card{ padding:24px 18px; }
+    .actions{ flex-direction:row; }
+    .match-score{ text-align:left; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="eyebrow"><span class="dot"></span> TAPO PRODUCT FINDER</div>
+    <h1>หากล้องที่ใช่ ใน 5 คำถาม</h1>
+    <p>ตอบคำถามสั้นๆ เกี่ยวกับจุดติดตั้งและความต้องการของคุณ ระบบจะช่วยแนะนำกล้อง Tapo รุ่นที่เหมาะสมที่สุดให้ทันที</p>
+  </header>
+
+  <div class="scanline" id="scanline"></div>
+
+  <div class="card" id="quizCard">
+    <span class="qtag" id="qtag">STEP 1 / 5</span>
+    <div class="qtitle" id="qtitle"></div>
+    <div class="options" id="options"></div>
+    <div class="actions">
+      <button class="nav" id="backBtn">← ย้อนกลับ</button>
+      <button class="nav primary" id="nextBtn">ถัดไป →</button>
+    </div>
+  </div>
+
+  <div id="results"></div>
+
+  <footer>ผลลัพธ์อ้างอิงจากสเปกที่ให้มา · โปรดยืนยันสเปกล่าสุดกับทีมสินค้าก่อนใช้ในหน้าประกาศขาย</footer>
+</div>
+
+<script>
+/* ============ PRODUCT DATA ============ */
+// location: 'indoor' | 'outdoor' | 'both'
+// power: 'wired' (needs mains/adapter) | 'battery_solar' (wire-free, battery or solar)
+// conn: array subset of ['wifi','ethernet','poe','lte']
+// resTier: 1 (1080p/entry) .. 4 (4K)
+const CAMERAS = [
+  {id:"C260", name:"Tapo C260", location:"indoor", power:"wired", conn:["wifi"], resTier:4, resLabel:"4K 8MP", face:true, dualLens:false, panTilt:true, night:12, ip:null,
+   th:"กล้องในบ้านระดับท็อป จดจำใบหน้าได้ พร้อม AI ติดตามคนอัตโนมัติ", en:"Pan/Tilt AI Home Camera · 4K 8MP · Face Recognition · AI Smart Tracking"},
+  {id:"C250", name:"Tapo C250", location:"indoor", power:"wired", conn:["wifi"], resTier:4, resLabel:"4K 8MP", face:false, dualLens:false, panTilt:true, night:12, ip:null,
+   th:"กล้องในบ้านความละเอียดสูง หมุนตามความเคลื่อนไหวด้วย AI", en:"Pan/Tilt AI Home Camera · 4K 8MP · AI Detection & Tracking"},
+  {id:"C230", name:"Tapo C230", location:"indoor", power:"wired", conn:["wifi"], resTier:3, resLabel:"3K 5MP", face:false, dualLens:false, panTilt:true, night:12, ip:null,
+   th:"กล้องในบ้านคมชัดระดับ 3K คุ้มค่า ตรวจจับคน/สัตว์เลี้ยง/รถยนต์", en:"Pan/Tilt AI Home Camera · 3K 5MP · Smart AI Detection"},
+  {id:"C220", name:"Tapo C220", location:"indoor", power:"wired", conn:["wifi"], resTier:2, resLabel:"4MP", face:false, dualLens:false, panTilt:true, night:9, ip:null,
+   th:"กล้องในบ้านหมุนได้ ราคาประหยัด เหมาะเริ่มต้นใช้งาน", en:"Pan/Tilt Home Camera · 4MP · Motion Detection"},
+  {id:"C211", name:"Tapo C211", location:"indoor", power:"wired", conn:["wifi"], resTier:2, resLabel:"2K", face:false, dualLens:false, panTilt:true, night:9, ip:null,
+   th:"กล้องในบ้าน 2K หมุนตามความเคลื่อนไหวได้", en:"Pan/Tilt Home Camera · 2K · Motion Tracking"},
+  {id:"C210", name:"Tapo C210", location:"indoor", power:"wired", conn:["wifi"], resTier:1, resLabel:"3MP", face:false, dualLens:false, panTilt:true, night:9, ip:null,
+   th:"กล้องในบ้านรุ่นเข้าถึงง่าย หมุนได้ 360 องศา", en:"Pan/Tilt Home Camera · 3MP · Entry-level"},
+  {id:"C200", name:"Tapo C200", location:"indoor", power:"wired", conn:["wifi"], resTier:1, resLabel:"1080p", face:false, dualLens:false, panTilt:true, night:9, ip:null,
+   th:"กล้องในบ้านรุ่นคลาสสิก คุ้มราคาที่สุด", en:"Pan/Tilt Home Camera · 1080p · Best Value"},
+
+  {id:"C660", name:"Tapo C660 Kit", location:"both", power:"battery_solar", conn:["wifi"], resTier:4, resLabel:"4K 8MP", face:false, dualLens:false, panTilt:true, night:10, ip:"IP65",
+   th:"ชุดกล้องโซล่าเซลล์ 4K ไม่ต้องเดินสายไฟ จ่ายไฟต่อเนื่องไม่มีวันหมด", en:"Solar-Powered Pan/Tilt Camera Kit · 4K 8MP · Non-Stop Power · IP65"},
+  {id:"C630", name:"Tapo C630 Kit", location:"outdoor", power:"battery_solar", conn:["wifi"], resTier:3, resLabel:"3K 5MP", face:false, dualLens:false, panTilt:true, night:10, ip:"IP65",
+   th:"ชุดกล้องโซล่าเซลล์ 3K ติดตั้งจุดที่ไม่มีไฟฟ้าได้สบาย", en:"Solar-Powered Pan/Tilt Camera Kit · 3K 5MP · IP65"},
+  {id:"C610", name:"Tapo C610 Kit", location:"outdoor", power:"battery_solar", conn:["wifi"], resTier:2, resLabel:"2K 3MP", face:false, dualLens:false, panTilt:true, night:10, ip:"IP65",
+   th:"ชุดกล้องโซล่าเซลล์ราคาเข้าถึงง่าย ไม่ต้องเดินสายไฟ", en:"Solar-Powered Pan/Tilt Camera Kit · 2K 3MP · IP65"},
+  {id:"C615F", name:"Tapo C615F Kit", location:"outdoor", power:"battery_solar", conn:["wifi"], resTier:2, resLabel:"2K 3MP", face:false, dualLens:false, panTilt:true, night:10, ip:"IP65",
+   th:"ชุดกล้องโซล่าเซลล์พร้อมไฟส่องสว่าง 800 ลูเมน บันทึกภาพสีต่อเนื่อง 24 ชม.", en:"Solar-Powered Floodlight Pan/Tilt Kit · 2K 3MP · 24/7 Color Capture · IP65"},
+  {id:"C460", name:"Tapo C460 Kit", location:"outdoor", power:"battery_solar", conn:["wifi"], resTier:4, resLabel:"4K UHD", face:false, dualLens:false, panTilt:false, night:15, ip:"Weatherproof",
+   th:"กล้องโซล่าเซลล์ 4K ซูมดิจิทัลไกล 16 เท่า ติดตั้งแบบยืดหยุ่นด้วยฐานแม่เหล็ก", en:"Solar-Powered Camera Kit · 4K UHD · 16x Zoom · Magnetic Base"},
+  {id:"C425Kit", name:"Tapo C425 Kit", location:"outdoor", power:"battery_solar", conn:["wifi"], resTier:2, resLabel:"2K QHD", face:false, dualLens:false, panTilt:false, night:15, ip:"Weatherproof",
+   th:"กล้องโซล่าเซลล์ 2K ไม่ต้องเดินสายไฟหรือเปลี่ยนแบตบ่อย", en:"Solar-Powered Camera Kit · 2K QHD · Non-Stop Power"},
+  {id:"C425", name:"Tapo C425", location:"both", power:"battery_solar", conn:["wifi"], resTier:2, resLabel:"2K QHD", face:false, dualLens:false, panTilt:false, night:15, ip:"IP66",
+   th:"กล้องไร้สายล้วน แบตอยู่ได้นานสูงสุด 300 วัน ติดตั้งง่ายด้วยฐานแม่เหล็ก", en:"Smart Wire-Free Camera · 2K QHD · 300-Day Battery · IP66"},
+  {id:"C410Kit", name:"Tapo C410 Kit", location:"outdoor", power:"battery_solar", conn:["wifi"], resTier:2, resLabel:"2K", face:false, dualLens:false, panTilt:false, night:15, ip:"IP65",
+   th:"ชุดกล้องโซล่าเซลล์เริ่มต้น เหมาะจุดที่ไม่มีไฟฟ้า", en:"Solar-Powered Camera Kit · 2K · IP65"},
+  {id:"C411Kit", name:"Tapo C411 Kit", location:"outdoor", power:"battery_solar", conn:["wifi"], resTier:2, resLabel:"2K", face:false, dualLens:false, panTilt:false, night:15, ip:"IP65",
+   th:"ชุดกล้องโซล่าเซลล์เริ่มต้น เหมาะจุดที่ไม่มีไฟฟ้า", en:"Solar-Powered Camera Kit · 2K · IP65"},
+
+  {id:"C560WS", name:"Tapo C560WS", location:"outdoor", power:"wired", conn:["wifi","ethernet"], resTier:4, resLabel:"4K 8MP", face:true, dualLens:false, panTilt:true, night:30, ip:"IP66",
+   th:"กล้องนอกบ้านระดับท็อป จดจำใบหน้าได้ มองเห็นสีในที่มืดระดับ Starlight", en:"Outdoor Pan/Tilt Camera · 4K 8MP · Face Recognition · Starlight Night Vision · IP66"},
+  {id:"C530WS", name:"Tapo C530WS", location:"outdoor", power:"wired", conn:["wifi","ethernet"], resTier:3, resLabel:"3K 5MP", face:false, dualLens:false, panTilt:true, night:30, ip:"IP66",
+   th:"กล้องนอกบ้าน 3K เสาสัญญาณภายนอกรับสัญญาณไกล มองเห็นสีในที่มืด", en:"Outdoor Pan/Tilt Camera · 3K 5MP · Starlight Color Night Vision · IP66"},
+  {id:"C520WS", name:"Tapo C520WS", location:"outdoor", power:"wired", conn:["wifi","ethernet"], resTier:2, resLabel:"2K QHD", face:false, dualLens:false, panTilt:true, night:30, ip:"IP66",
+   th:"กล้องนอกบ้าน 2K สัญญาณเสาคู่แรงสัญญาณดี มองเห็นสีในที่มืด", en:"Outdoor Pan/Tilt Camera · 2K QHD · Dual Antenna · IP66"},
+  {id:"C510W", name:"Tapo C510W", location:"outdoor", power:"wired", conn:["wifi"], resTier:2, resLabel:"2K", face:false, dualLens:false, panTilt:true, night:30, ip:"IP65",
+   th:"กล้องนอกบ้าน 2K ราคาคุ้มค่า หมุนตามความเคลื่อนไหวได้", en:"Outdoor Pan/Tilt Camera · 2K · IP65"},
+  {id:"C500", name:"Tapo C500", location:"outdoor", power:"wired", conn:["wifi"], resTier:1, resLabel:"1080p", face:false, dualLens:false, panTilt:true, night:null, ip:"IP65",
+   th:"กล้องนอกบ้านมีโหมดปิดเลนส์ส่วนตัวจริง เหมาะกับพื้นที่ที่ต้องการความเป็นส่วนตัวได้", en:"Outdoor Pan/Tilt Camera · 1080p · Physical Privacy Mode · IP65"},
+  {id:"C325WB", name:"Tapo C325WB", location:"outdoor", power:"wired", conn:["wifi","ethernet"], resTier:2, resLabel:"2K QHD F1.0", face:false, dualLens:false, panTilt:false, night:null, ip:null,
+   th:"กล้องนอกบ้าน รูรับแสงกว้าง F1.0 เห็นภาพสีชัดแม้ที่มืด", en:"Outdoor Camera · 2K QHD, F1.0 · Night-Piercing Color Vision"},
+  {id:"C320WS", name:"Tapo C320WS", location:"outdoor", power:"wired", conn:["wifi","ethernet"], resTier:2, resLabel:"2K", face:false, dualLens:false, panTilt:false, night:30, ip:"IP66",
+   th:"กล้องนอกบ้าน 2K มองเห็นในที่มืดระดับ Starlight ไกลสุด 30 เมตร", en:"Outdoor Camera · 2K · Starlight Night Vision 30m · IP66"},
+  {id:"C310", name:"Tapo C310", location:"outdoor", power:"wired", conn:["wifi","ethernet"], resTier:1, resLabel:"3MP", face:false, dualLens:false, panTilt:false, night:30, ip:"IP66",
+   th:"กล้องนอกบ้านราคาประหยัด เสาสัญญาณคู่รับสัญญาณไกล", en:"Outdoor Camera · 3MP · Dual Antenna · IP66"},
+  {id:"C216", name:"Tapo C216", location:"both", power:"wired", conn:["wifi"], resTier:2, resLabel:"2K", face:false, dualLens:false, panTilt:true, night:12, ip:"IP65",
+   th:"ใช้ได้ทั้งในบ้านและนอกบ้าน หมุนตามความเคลื่อนไหว ตรวจจับเสียงเด็กร้อง", en:"Indoor/Outdoor Pan/Tilt Camera · 2K · Baby Crying Detection · IP65"},
+
+  {id:"C615G", name:"Tapo C615G Kit", location:"outdoor", power:"battery_solar", conn:["lte"], resTier:2, resLabel:"2K 3MP", face:false, dualLens:false, panTilt:true, night:10, ip:"IP65",
+   th:"ชุดกล้องโซล่าเซลล์ + ซิม 4G ใช้ได้แม้จุดติดตั้งไม่มีไวไฟหรือไฟฟ้าเลย", en:"Solar-Powered Pan/Tilt 4G LTE Camera Kit · 2K 3MP · IP65"},
+  {id:"C501GW", name:"Tapo C501GW", location:"outdoor", power:"wired", conn:["lte","poe"], resTier:1, resLabel:"1080p", face:false, dualLens:false, panTilt:true, night:30, ip:"IP66",
+   th:"กล้องใช้ซิม 4G รองรับจ่ายไฟผ่าน PoE เหมาะพื้นที่ห่างไกลไม่มีไวไฟ", en:"Outdoor Pan/Tilt 4G LTE Camera · 1080p · PoE · IP66"},
+
+  {id:"C675D", name:"Tapo C675D Kit", location:"outdoor", power:"battery_solar", conn:["wifi"], resTier:4, resLabel:"4K + 4K (Dual)", face:false, dualLens:true, panTilt:true, night:15, ip:null,
+   th:"กล้องเลนส์คู่โซล่าเซลล์ 4K มุมกว้างพิเศษ+ซูมไกลพร้อมกัน", en:"Solar-Powered Dual-Lens Pan/Tilt Kit · 4K+4K · Ultra-wide & Telephoto"},
+  {id:"C645D", name:"Tapo C645D Kit", location:"outdoor", power:"battery_solar", conn:["wifi"], resTier:2, resLabel:"2K + 2K (Dual)", face:false, dualLens:true, panTilt:true, night:10, ip:"IP65",
+   th:"กล้องเลนส์คู่โซล่าเซลล์ เห็นภาพกว้างและซูมในตัวเดียว", en:"Solar-Powered Dual-Lens Pan/Tilt Kit · 2K+2K · IP65"},
+  {id:"C575D", name:"Tapo C575D", location:"outdoor", power:"wired", conn:["wifi","ethernet","poe"], resTier:4, resLabel:"4K + 4K (Dual)", face:false, dualLens:true, panTilt:true, night:30, ip:"IP66",
+   th:"กล้องเลนส์คู่นอกบ้านระดับสูงสุด 4K รองรับ PoE มองเห็นไกลสุด 30 เมตร", en:"Outdoor Dual-Lens Pan/Tilt Camera · 4K+4K · PoE · IP66"},
+  {id:"C545D", name:"Tapo C545D", location:"outdoor", power:"wired", conn:["wifi","ethernet"], resTier:2, resLabel:"2K + 2K (Dual)", face:false, dualLens:true, panTilt:true, night:30, ip:"IP66",
+   th:"กล้องเลนส์คู่นอกบ้านคุ้มค่า มุมกว้างและซูมพร้อมกัน", en:"Outdoor Dual-Lens Pan/Tilt Camera · 2K+2K · IP66"},
+  {id:"C246D", name:"Tapo C246D", location:"both", power:"wired", conn:["wifi"], resTier:2, resLabel:"2K + 2K (Dual)", face:false, dualLens:true, panTilt:true, night:30, ip:"IP65",
+   th:"กล้องเลนส์คู่ใช้ได้ทั้งในและนอกบ้าน มุมกว้างและซูมในตัวเดียว", en:"Indoor/Outdoor Dual-Lens Pan/Tilt Camera · 2K+2K · IP65"},
+  {id:"C245D", name:"Tapo C245D", location:"indoor", power:"wired", conn:["wifi"], resTier:2, resLabel:"2K + 2K (Dual)", face:false, dualLens:true, panTilt:true, night:12, ip:null,
+   th:"กล้องเลนส์คู่ในบ้าน ตรวจจับเสียงเด็กร้องและเสียงผิดปกติ", en:"Dual-Lens Pan/Tilt Camera · 2K+2K · Baby Crying & Abnormal Sound Detection"},
+];
+
+/* ============ QUIZ CONFIG ============ */
+const QUESTIONS = [
+  {
+    tag: "STEP 1 / 5 — สถานที่ติดตั้ง",
+    title: "จะติดตั้งกล้องที่ไหนเป็นหลัก?",
+    key: "location",
+    multi: false,
+    options: [
+      {v:"indoor", t:"ในบ้าน / ในอาคาร", d:"ห้องนั่งเล่น ห้องนอน ร้านค้าในร่ม"},
+      {v:"outdoor", t:"นอกบ้าน / กลางแจ้ง", d:"หน้าบ้าน สวน ลานจอดรถ ต้องทนแดดทนฝน"},
+      {v:"both", t:"ทั้งในและนอกบ้าน", d:"ยังไม่แน่ใจ หรือใช้ได้หลายจุด"},
+    ]
+  },
+  {
+    tag: "STEP 2 / 5 — แหล่งพลังงาน",
+    title: "จุดที่จะติดตั้ง มีปลั๊กไฟหรือเดินสายไฟไปถึงไหม?",
+    key: "power",
+    multi: false,
+    options: [
+      {v:"wired", t:"มีไฟฟ้า เดินสายได้", d:"เสียบปลั๊กหรือเดินสายไฟถาวรได้สะดวก"},
+      {v:"battery_solar", t:"ไม่มีไฟฟ้าเลย", d:"ต้องใช้กล้องแบตเตอรี่หรือโซล่าเซลล์ ไม่ต้องเดินสาย"},
+    ]
+  },
+  {
+    tag: "STEP 3 / 5 — การเชื่อมต่อ",
+    title: "จุดติดตั้งมีสัญญาณอินเทอร์เน็ตแบบไหน?",
+    key: "conn",
+    multi: false,
+    options: [
+      {v:"wifi", t:"มี Wi-Fi ไปถึง", d:"สัญญาณ Wi-Fi บ้านครอบคลุมจุดติดตั้ง"},
+      {v:"lte", t:"ไม่มี Wi-Fi เลย", d:"ต้องใช้ซิม 4G แทน เช่น พื้นที่ห่างไกล ไร่ สวน"},
+      {v:"ethernet", t:"มีสาย LAN เดินถึง", d:"ต้องการความเสถียรสูงสุดด้วยสาย Ethernet/PoE"},
+    ]
+  },
+  {
+    tag: "STEP 4 / 5 — ฟีเจอร์ที่ต้องการ",
+    title: "มีฟีเจอร์พิเศษที่อยากได้ไหม? (เลือกได้มากกว่า 1)",
+    key: "features",
+    multi: true,
+    options: [
+      {v:"face", t:"จดจำใบหน้า (Face Recognition)", d:"แยกคนคุ้นเคยกับคนแปลกหน้าได้"},
+      {v:"dualLens", t:"เลนส์คู่ มุมกว้าง+ซูมพร้อมกัน", d:"เห็นภาพกว้างและรายละเอียดระยะไกลในกล้องเดียว"},
+      {v:"panTilt", t:"หมุนตามอัตโนมัติ (Pan/Tilt)", d:"กล้องหมุนตามวัตถุที่เคลื่อนไหว มุมมองกว้างขึ้น"},
+      {v:"none", t:"ไม่มีความต้องการพิเศษ", d:"เน้นความคุ้มค่าเป็นหลัก"},
+    ]
+  },
+  {
+    tag: "STEP 5 / 5 — ความคมชัด",
+    title: "ต้องการความละเอียดภาพระดับไหน?",
+    key: "res",
+    multi: false,
+    options: [
+      {v:1, t:"ประหยัด (1080p – 3MP)", d:"เพียงพอสำหรับดูภาพรวม ราคาย่อมเยา"},
+      {v:2, t:"คมชัดปานกลาง (2K)", d:"เห็นรายละเอียดใบหน้า/ป้ายทะเบียนคร่าวๆ"},
+      {v:3, t:"คมชัดสูง (3K)", d:"สมดุลระหว่างความคมชัดและราคา"},
+      {v:4, t:"คมชัดสูงสุด (4K)", d:"รายละเอียดคมชัดที่สุด เหมาะพื้นที่กว้าง"},
+    ]
+  },
+];
+
+/* ============ STATE ============ */
+let step = 0;
+const answers = {};
+
+const scanlineEl = document.getElementById('scanline');
+const qtag = document.getElementById('qtag');
+const qtitle = document.getElementById('qtitle');
+const optionsEl = document.getElementById('options');
+const backBtn = document.getElementById('backBtn');
+const nextBtn = document.getElementById('nextBtn');
+const quizCard = document.getElementById('quizCard');
+const resultsEl = document.getElementById('results');
+
+function renderScanline(){
+  scanlineEl.innerHTML = '';
+  QUESTIONS.forEach((_, i) => {
+    const n = document.createElement('div');
+    n.className = 'scan-node' + (i < step ? ' done' : i === step ? ' active' : '');
+    n.textContent = i < step ? '✓' : (i+1);
+    scanlineEl.appendChild(n);
+  });
+}
+
+function renderQuestion(){
+  const q = QUESTIONS[step];
+  qtag.textContent = q.tag;
+  qtitle.textContent = q.title;
+  optionsEl.innerHTML = '';
+
+  const current = answers[q.key];
+
+  q.options.forEach(opt => {
+    const div = document.createElement('div');
+    const isSel = q.multi
+      ? Array.isArray(current) && current.includes(opt.v)
+      : current === opt.v;
+    div.className = 'opt' + (isSel ? ' sel' : '');
+    div.innerHTML = `<div class="mark"></div><div class="txt"><b>${opt.t}</b><span>${opt.d}</span></div>`;
+    div.addEventListener('click', () => {
+      if (q.multi) {
+        let arr = Array.isArray(answers[q.key]) ? answers[q.key].slice() : [];
+        if (opt.v === 'none') {
+          arr = arr.includes('none') ? [] : ['none'];
+        } else {
+          arr = arr.filter(v => v !== 'none');
+          if (arr.includes(opt.v)) arr = arr.filter(v => v !== opt.v);
+          else arr.push(opt.v);
+        }
+        answers[q.key] = arr;
+      } else {
+        answers[q.key] = opt.v;
+      }
+      renderQuestion();
+    });
+    optionsEl.appendChild(div);
+  });
+
+  backBtn.style.visibility = step === 0 ? 'hidden' : 'visible';
+  const answered = q.multi ? Array.isArray(current) && current.length > 0 : current !== undefined;
+  nextBtn.disabled = !answered;
+  nextBtn.textContent = step === QUESTIONS.length - 1 ? 'ดูผลลัพธ์ →' : 'ถัดไป →';
+  renderScanline();
+}
+
+backBtn.addEventListener('click', () => {
+  if (step > 0) { step--; renderQuestion(); }
+});
+nextBtn.addEventListener('click', () => {
+  if (step < QUESTIONS.length - 1) { step++; renderQuestion(); }
+  else { showResults(); }
+});
+
+/* ============ MATCHING LOGIC ============ */
+function scoreCamera(cam, ans){
+  // Hard filters
+  if (ans.location !== 'both' && cam.location !== 'both' && cam.location !== ans.location) return null;
+  if (ans.power === 'battery_solar' && cam.power !== 'battery_solar') return null;
+  if (!cam.conn.includes(ans.conn)) return null;
+
+  let score = 0;
+  const reasons = [];
+
+  // Location match quality
+  if (cam.location === ans.location) { score += 15; }
+  else if (cam.location === 'both') { score += 10; reasons.push('ใช้ได้ทั้งในและนอกบ้าน ยืดหยุ่นสูง'); }
+
+  // Power
+  if (cam.power === ans.power) score += 15;
+
+  // Connectivity
+  score += 15;
+  if (ans.conn === 'lte') reasons.push('รองรับซิม 4G LTE ใช้ได้แม้ไม่มี Wi-Fi');
+  if (ans.conn === 'ethernet') reasons.push('เชื่อมต่อผ่านสาย LAN/Ethernet ความเสถียรสูง');
+
+  // Feature matches
+  const feats = Array.isArray(ans.features) ? ans.features : [];
+  if (feats.includes('face')) { if (cam.face) { score += 20; reasons.push('มีระบบจดจำใบหน้า'); } else score -= 6; }
+  if (feats.includes('dualLens')) { if (cam.dualLens) { score += 20; reasons.push('เลนส์คู่ มุมกว้าง + ซูมพร้อมกัน'); } else score -= 6; }
+  if (feats.includes('panTilt')) { if (cam.panTilt) { score += 15; reasons.push('หมุนตามอัตโนมัติ (Pan/Tilt)'); } else score -= 4; }
+
+  // Resolution closeness
+  const resDiff = Math.abs(cam.resTier - ans.res);
+  score += Math.max(0, 20 - resDiff * 8);
+  if (cam.resTier >= ans.res) reasons.push(`ความละเอียด ${cam.resLabel} ตรงหรือสูงกว่าที่ต้องการ`);
+  else reasons.push(`ความละเอียด ${cam.resLabel} (ต่ำกว่าที่เลือกไว้เล็กน้อย)`);
+
+  if (cam.night) reasons.push(`มองเห็นในที่มืดไกลสุด ${cam.night} เมตร`);
+  if (cam.ip) reasons.push(`กันน้ำกันฝุ่นมาตรฐาน ${cam.ip}`);
+
+  return { cam, score, reasons };
+}
+
+function showResults(){
+  const ranked = CAMERAS
+    .map(c => scoreCamera(c, answers))
+    .filter(Boolean)
+    .sort((a,b) => b.score - a.score)
+    .slice(0, 3);
+
+  quizCard.style.display = 'none';
+  scanlineEl.style.display = 'none';
+  resultsEl.style.display = 'block';
+
+  if (ranked.length === 0) {
+    resultsEl.innerHTML = `
+      <div class="card no-match">
+        <p style="font-size:16px; margin-bottom:8px;">ไม่พบรุ่นที่ตรงกับเงื่อนไขทั้งหมดพอดี</p>
+        <p style="font-size:13.5px;">ลองปรับคำตอบบางข้อ เช่น ประเภทการเชื่อมต่อหรือแหล่งพลังงาน แล้วลองใหม่อีกครั้ง</p>
+      </div>
+      <button class="nav primary restart" onclick="location.reload()">เริ่มใหม่</button>
+    `;
+    return;
+  }
+
+  const maxScore = ranked[0].score;
+  let html = `
+    <div class="res-head">
+      <h2>รุ่นที่ใกล้เคียงความต้องการของคุณ</h2>
+      <p>จัดอันดับจาก ${ranked.length} รุ่นที่ตรงกับเงื่อนไขที่เลือก</p>
+    </div>
+    <div class="disclaimer">
+      <div class="ic">!</div>
+      <p>
+        <b>คำแนะนำนี้เป็นเพียงผลการจับคู่เบื้องต้น</b> จากคุณสมบัติที่ใกล้เคียงคำตอบของคุณมากที่สุดเท่านั้น
+        ไม่ใช่การยืนยันว่ารุ่นที่แนะนำจะตรงกับความต้องการของคุณทุกประการ
+        กรุณาตรวจสอบสเปกและรายละเอียดล่าสุดในหน้าสินค้าของ <b>TP-Link Official Store บน Lazada</b> ก่อนตัดสินใจสั่งซื้อทุกครั้ง
+        — <a href="https://s.lazada.co.th/s.Z7Etlm?c=x" target="_blank" rel="noopener">คลิกที่นี่เพื่อไปยังหน้าร้านค้า</a>
+      </p>
+    </div>
+  `;
+
+  ranked.forEach((r, i) => {
+    const pct = Math.max(35, Math.min(100, Math.round((r.score / (maxScore || 1)) * 100)));
+    html += `
+      <div class="result-card ${i===0 ? 'top' : ''}">
+        <div class="rank-badge ${i===0 ? '' : 'alt'}">${i===0 ? '★ ใกล้เคียงที่สุด' : 'อันดับ ' + (i+1)}</div>
+        <div class="res-top">
+          <div>
+            <div class="res-name">${r.cam.name}</div>
+            <div class="res-tagline">${r.cam.th}</div>
+          </div>
+          <div class="match-score">
+            <div class="num">${pct}%</div>
+            <div class="lbl">ความใกล้เคียง</div>
+          </div>
+        </div>
+        <div class="spec-grid">
+          <div class="spec-chip">${r.cam.resLabel}</div>
+          <div class="spec-chip">${r.cam.location === 'both' ? 'ในบ้าน/นอกบ้าน' : r.cam.location === 'indoor' ? 'ในบ้าน' : 'นอกบ้าน'}</div>
+          <div class="spec-chip">${r.cam.power === 'wired' ? 'ใช้ไฟบ้าน' : 'แบตเตอรี่/โซล่าเซลล์'}</div>
+          ${r.cam.panTilt ? '<div class="spec-chip">Pan/Tilt</div>' : ''}
+          ${r.cam.face ? '<div class="spec-chip">Face Recognition</div>' : ''}
+          ${r.cam.dualLens ? '<div class="spec-chip">Dual Lens</div>' : ''}
+          ${r.cam.conn.includes('lte') ? '<div class="spec-chip">4G LTE</div>' : ''}
+          ${r.cam.conn.includes('ethernet') ? '<div class="spec-chip">Ethernet/PoE</div>' : ''}
+          ${r.cam.ip ? `<div class="spec-chip">${r.cam.ip}</div>` : ''}
+        </div>
+        <div class="why">
+          <ul>${r.reasons.map(x => `<li>${x}</li>`).join('')}</ul>
+        </div>
+        <div class="en-tag"><b>EN listing tag:</b> ${r.cam.en}</div>
+      </div>
+    `;
+  });
+
+  html += `<button class="nav primary restart" onclick="location.reload()">เริ่มคำถามใหม่</button>`;
+  resultsEl.innerHTML = html;
+}
+
+renderQuestion();
+</script>
+</body>
+</html>
